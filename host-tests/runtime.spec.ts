@@ -47,12 +47,23 @@ async function harness(options: { connection?: boolean; pluginConfig?: Record<st
   await ctx.plugin(SkillRegistry)
   await ctx.plugin(SkillFilesystem, { dshHome: home, agentsHome: join(home, 'shared-agents'), watch: false })
   await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 })
+  let loginUrl = (origin: string) => ctx.connection.authenticatedUrl(origin)
+  const modern = ['0.2.3-alpha.2', '0.2.3-alpha.3'].includes(process.env.TOOLGATE_HOST_VERSION ?? '')
   if (options.connection !== false) {
     ctx.provide('credentials', new RecordCredentials())
     await ctx.plugin(Connection)
+    if (modern) {
+      const [Token, { BrowserAuth }] = await Promise.all([
+        import('@deepseek-ai/dsh-host-authentication-token'),
+        import('host-source/packages/host/authentication-token/src/browser-auth.ts'),
+      ])
+      await ctx.plugin(Token, { cookieMaxAgeDays: 30 })
+      const auth = await BrowserAuth.create(ctx, ctx.credentials, 30)
+      loginUrl = origin => auth.authenticatedUrl(origin)
+    }
   }
   ctx.provide('profileContext', { name: 'selected', dir: profile, patchPath: join(profile, 'cordis.patch.yml'), home, cwd: a,
-    installAnchor: join(profile, 'package.json'), overlays: [], startedBundles: [] })
+    installAnchor: join(profile, 'package.json'), overlays: [], ...(modern ? { overlayPaths: [] } : {}), startedBundles: [] })
   ctx.provide('dshHomePath', (...parts: string[]) => join(home, ...parts))
   ctx.tools.register(defineTool({ name: 'mcp__test__ping', description: 'synthetic MCP', parameters: {},
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] }, execute: () => 'pong' }))
@@ -60,21 +71,26 @@ async function harness(options: { connection?: boolean; pluginConfig?: Record<st
   const origin = ctx.webServer.getOrigin()
   let cookie = ''
   if (options.connection !== false) {
-    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/', handler(req, res) {
-      if (ctx.connection.authorizeIndex(req, res)) { res.writeHead(200); res.end('synthetic') }
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/', ...(modern ? { auth: 'anonymous' as const } : {}), handler(req, res) {
+      if (modern || ctx.connection.authorizeIndex(req, res)) { res.writeHead(200); res.end('synthetic') }
     } }))
-    const login = await fetch(ctx.connection.authenticatedUrl(origin), { redirect: 'manual' })
+    const login = await fetch(loginUrl(origin), { redirect: 'manual' })
     expect(login.status).toBe(303)
     cookie = login.headers.get('set-cookie')!.split(';')[0]!
   }
   const post = async (op: string, args: object = {}, headers: Record<string, string> = {}, body?: string) => {
+    const path = '/dsh-toolgate/api'
     return new Promise<{ status: number; value: any }>((resolve, reject) => {
-      const req = request(origin + '/dsh-toolgate/api', { method: 'POST', headers: {
+      const req = request(origin + path, { method: 'POST', headers: {
         'content-type': 'application/json', 'x-dsh-plugin': 'dsh-toolgate', ...(cookie ? { cookie } : {}), ...headers,
       } }, res => {
         const chunks: Buffer[] = []
         res.on('data', chunk => chunks.push(chunk))
-        res.on('end', () => { try { resolve({ status: res.statusCode!, value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }) } catch (error) { reject(error) } })
+        res.on('end', () => {
+          const content = Buffer.concat(chunks).toString('utf8')
+          const value = res.headers['content-type']?.includes('application/json') ? JSON.parse(content) : content
+          resolve({ status: res.statusCode!, value })
+        })
         res.on('error', reject)
       })
       req.on('error', reject)
@@ -85,7 +101,7 @@ async function harness(options: { connection?: boolean; pluginConfig?: Record<st
   // 0.2.2 moved tools.execute to raw call batches (tools.executable marks the
   // generation); older hosts take one typed call and resolve to its outcome.
   const execute = async (agent: any, args: object) => {
-    if (typeof ctx.tools.executable === 'function') {
+    if ('setRoot' in ctx.tools || typeof ctx.tools.executable === 'function') {
       const batch = await ctx.tools.execute({
         agent,
         signal: new AbortController().signal,
@@ -95,7 +111,7 @@ async function harness(options: { connection?: boolean; pluginConfig?: Record<st
     }
     return ctx.tools.execute({ agent, callId: ToolCallId('audit-' + sequence++), name: 'toolgate', arguments: args, signal: new AbortController().signal })
   }
-  return { ctx, origin, home, a, b, profile, post, create, execute, get fiber() { return fiber }, reload: async () => { fiber = await ctx.plugin(plugin) } }
+  return { ctx, origin, home, a, b, profile, post, create, execute, modern, loginUrl: () => loginUrl(origin), get fiber() { return fiber }, reload: async () => { fiber = await ctx.plugin(plugin) } }
 }
 
 it('real host authentication rejects absent/forged cookies and cross-origin/Host requests before configuration writes', async () => {
@@ -140,6 +156,10 @@ it('restrictions lift on plugin unload and new instances do not retain session o
   const h = await harness(), agent = await h.create('lead')
   expect(await h.execute(agent, { action: 'session', disabled: ['mcp'] })).toMatchObject({ isError: false })
   expect(h.ctx.tools.get('mcp__test__ping', agent)).toBeUndefined()
+  expect(await h.execute(agent, { action: 'session', disabled: ['mcp'] })).toMatchObject({ isError: false })
+  expect(h.ctx.tools.get('mcp__test__ping', agent)).toBeUndefined()
+  expect(await h.execute(agent, { action: 'session', disabled: ['mcp', 'ego'] })).toMatchObject({ isError: false })
+  expect(h.ctx.tools.get('mcp__test__ping', agent)).toBeUndefined()
   await h.fiber.dispose()
   expect(h.ctx.tools.get('mcp__test__ping', agent)).toBeDefined()
   await h.reload()
@@ -147,7 +167,7 @@ it('restrictions lift on plugin unload and new instances do not retain session o
   expect(h.ctx.tools.get('mcp__test__ping', agent)).toBeDefined()
 })
 
-it('allowSessionOverride=false keeps the model tool read-only: session and reset change nothing', async () => {
+it('allowSessionOverride=false keeps all model commands read-only', async () => {
   const h = await harness({ pluginConfig: { allowSessionOverride: false } }), agent = await h.create('pinned')
   const blocked = await h.execute(agent, { action: 'session', disabled: ['mcp'] })
   expect(blocked).toMatchObject({ isError: false })
@@ -155,6 +175,12 @@ it('allowSessionOverride=false keeps the model tool read-only: session and reset
   expect(h.ctx.tools.get('mcp__test__ping', agent)).toBeDefined()
   const reset = await h.execute(agent, { action: 'reset' })
   expect(String((reset as any).value)).toContain('allowSessionOverride=false')
+  for (const args of [{ action: 'preset', preset: 'lite' }, { action: 'tools', tools: ['mcp__test__ping'] }]) {
+    const result = await h.execute(agent, args)
+    expect(String((result as any).value)).toContain('allowSessionOverride=false')
+  }
+  expect(h.ctx.tools.get('mcp__test__ping', agent)).toBeDefined()
+  expect((await h.post('status')).value.disabledTools).toEqual([])
   expect(await h.execute(agent, { action: 'status' })).toMatchObject({ isError: false })
 })
 
@@ -259,7 +285,8 @@ it('standalone composition agrees with the official host on nested inserts, name
     { insert: [{ id: 'root', name: 'root' }] },
     { id: 'nested', config: { replaced: true } },
   ]
-  expect(composePatches(base, patches)).toEqual(applyEntryPatches(base, patches, () => {}))
+  const result = applyEntryPatches(base, patches, () => {})
+  expect(composePatches(base, patches)).toEqual(Array.isArray(result) ? result : result.data)
 })
 
 it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve secrets and operate only on the selected Skill workspace', async () => {
@@ -283,8 +310,8 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
     window.__ModuleLoader__ = {load({factory}) {factory(name => {if(name === 'react') return React; throw new Error(name)}).apply({get(name) {return name === 'slots' ? slots : undefined}})}};
   `, resolveDir: process.env.TOOLGATE_PROJECT }, bundle: true, write: false, format: 'iife', platform: 'browser', logLevel: 'silent' }).outputFiles[0]!.text
   const client = fs.readFileSync(join(process.env.TOOLGATE_PROJECT!, 'lib/client.js'), 'utf8')
-  h.ctx.effect(() => h.ctx.webServer.register({ kind: 'exact', path: '/fixture', handler(req, res) {
-    const rejection = h.ctx.connection.requestRejection(req)
+  h.ctx.effect(() => h.ctx.webServer.register({ kind: 'exact', path: '/fixture', ...(h.modern ? { auth: 'required' as const } : {}), handler(req, res) {
+    const rejection = h.modern ? undefined : h.ctx.connection.requestRejection(req)
     if (rejection !== undefined) { res.writeHead(rejection); res.end(); return }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
     res.end('<!doctype html><meta name="viewport" content="width=device-width"><div id="app"></div><script>' + boot.replaceAll('</script', '<\\/script') + '</script><script>const factory = "unrelated plugin";</script><script>' + client + '</script>')
@@ -299,7 +326,7 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   const errors: string[] = []
   page.on('pageerror', error => { errors.push(error.message); fs.writeFileSync(join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-errors.log'), errors.join('\n')) })
   mark('authenticate')
-  await page.goto(h.ctx.connection.authenticatedUrl(h.origin))
+  await page.goto(h.loginUrl())
   mark('open-settings')
   await page.goto(h.origin + '/fixture')
   const checkProjectLinks = async () => {

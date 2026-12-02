@@ -5,6 +5,7 @@ import { directory, checkHost, sha } from './host.mjs'
 checkHost()
 const results = resolve(process.env.TOOLGATE_RESULTS || 'work/results')
 fs.mkdirSync(results, { recursive: true })
+fs.mkdirSync('work', { recursive: true })
 const home = fs.mkdtempSync(resolve('work/test-home-'))
 fs.mkdirSync(join(directory, 'scratch-toolgate'), { recursive: true })
 const config = join('scratch-toolgate', home.split(/[\\/]/).at(-1) + '.config.ts')

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   FIXED_LABELS, groupOf, isDisabled, labelOf, matchesDisabled, normalizeDisabled,
 } from '../lib/groups.js'
+import { buildGroupReport, tokensOf } from '../lib/group-report.js'
 import { parseServers } from '../lib/mcp-config.js'
 
 test('MCP tool names group by server, not by a hardcoded REA id', () => {
@@ -82,3 +83,16 @@ test('legacy context-budget markers still count as managed rows', () => {
 })
 
 
+
+test('budget savings count exact switches, skip protected and scope-local tools, and avoid counting overlaps twice', () => {
+  const schemas = ['ego_click', 'ego_scoped', 'plugin_manager', 'tool_xyz', 'run_code'].map(name => ({ name, description: name }))
+  const report = buildGroupReport({
+    schemas, hideableNames: ['ego_click', 'plugin_manager', 'tool_xyz', 'run_code'], catalog: [],
+    disabledGroups: ['ego'], disabledToolNames: ['ego_click', 'plugin_manager', 'tool_xyz', 'run_code'],
+    userRules: [{ id: 'ego', prefixes: ['ego_'], exact: ['plugin_manager', 'run_code'] }], preset: 'custom',
+  })
+  assert.equal(report.totals.saved, tokensOf(schemas[0]) + tokensOf(schemas[3]))
+  assert.equal(report.scoped, 1)
+  assert.equal(report.groups.find(group => group.id === 'ego').tools.find(tool => tool.name === 'plugin_manager').hidden, false)
+  assert.equal(report.groups.find(group => group.id === 'ego').tools.find(tool => tool.name === 'run_code').hidden, false)
+})

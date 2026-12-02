@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.7 — 2026-12-02
+
+### 中文
+
+- 适配 DSH 0.2.3-alpha.3 的工具注册表。预算页统计单工具开关的节省量，工具和整组同时关闭时只算一次。
+- 保护插件管理器和 PTC 的运行入口。新版宿主的 PTC 预算只统计直接工具，分组规则仍在调用时拦截。
+- MCP 列表跟随宿主读取启动覆盖。被覆盖的项目在对应配置文件中编辑。
+
+### English
+
+- Support the tool registry in DSH 0.2.3-alpha.3. Budget estimates include per-tool switches and count overlapping group and tool switches once.
+- Protect the plugin manager and PTC entry point. On the new host, the PTC budget counts directly callable tools and group rules still apply at dispatch.
+- Read command-line MCP overlays in the same order as DSH. Edit overridden entries in their source configuration.
+
 ## 0.2.6 — 2026-11-28
 
 **为什么值得更新**：DSH 0.2.3 的宿主 composer（`applyEntryPatches`）起手就返回 `{ data, index }` 而不是条目数组，插件的 MCP 列表仍按数组遍历，于是设置页「工具闸门 → MCP」整块报 `TypeError: rows.flatMap is not a function`，新增 / 编辑 / 删除 / 启停一并不可用。0.2.6 在遍历之前先认形状，认不出的形状退化成「没有服务器」，面板不会再被一条清单拖死。
