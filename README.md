@@ -57,7 +57,7 @@ toolgate action=reset
 - MCP 管理写入当前 profile 或全局配置；有启动覆盖时，到原配置文件修改。备份在 `DSH_HOME/backups/toolgate/`，保留最近 20 份，可能包含原始密钥，请勿公开。
 - 操作记录在 `DSH_HOME/toolgate-audit.jsonl`。管理页面用宿主认证；MCP 配置是否热重载由宿主决定。
 - Web / CLI 卸载：停止对应会话，执行 `dsh plugin --profile web remove @jidekaixin2dian/dsh-toolgate`，再重启。
-- [下载统计（2026-11-06 快照）](https://api.github.com/repos/jidekaixin2dian/dsh-toolgate/releases?per_page=100)：GitHub 安装包 467 次，[npm 679 次](https://api.npmjs.org/downloads/point/2026-10-28:2026-11-04/@jidekaixin2dian%2Fdsh-toolgate)，合计 1,146 次。统计的是下载，不是人数。
+- **下载统计**：[npm 3,634 次](https://api.npmjs.org/downloads/point/2026-10-28:2026-12-04/@jidekaixin2dian%2Fdsh-toolgate)（2026-10-28 至 12-04，UTC）；[GitHub 安装包 541 次](https://api.github.com/repos/jidekaixin2dian/dsh-toolgate/releases?per_page=100)（2026-12-05 查询，累计 `.tgz` 下载）。两渠道合计 4,175 次，统计的是下载次数，不是独立用户数。
 
 </details>
 
