@@ -57,7 +57,7 @@ The Settings page controls the global budget. Session overrides change which gro
 - MCP management writes to the active profile or global configuration. Edit launch overrides at their source. The last 20 backups stay under `DSH_HOME/backups/toolgate/` and may contain secrets.
 - Audit entries go to `DSH_HOME/toolgate-audit.jsonl`. Management uses DSH authentication. The host controls whether MCP configuration hot-reloads.
 - To uninstall from Web / CLI, stop the session and run `dsh plugin --profile web remove @jidekaixin2dian/dsh-toolgate`, then restart.
-- [Download snapshot (2026-11-06)](https://api.github.com/repos/jidekaixin2dian/dsh-toolgate/releases?per_page=100): 467 GitHub archive requests and [679 npm downloads](https://api.npmjs.org/downloads/point/2026-10-28:2026-11-04/@jidekaixin2dian%2Fdsh-toolgate). The 1,146 total counts downloads, not unique users.
+- **Download snapshot:** [3,634 npm downloads](https://api.npmjs.org/downloads/point/2026-10-28:2026-12-04/@jidekaixin2dian%2Fdsh-toolgate) (Oct 28–Dec 4, 2026 UTC) and [541 GitHub release archive downloads](https://api.github.com/repos/jidekaixin2dian/dsh-toolgate/releases?per_page=100) (cumulative `.tgz` downloads as of Dec 5, 2026). The combined 4,175 counts downloads, not unique users.
 
 </details>
 
