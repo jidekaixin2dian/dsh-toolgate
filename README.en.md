@@ -1,85 +1,66 @@
-# Toolgate · 工具闸门
+# ToolGate · 工具闸门
 
-**Bring only the tools you need into the next prompt.**
+**Hide the tools you don’t need this turn. Keep MCP connected.**
 
-[中文](README.md) · [npm · 0.2.7](https://www.npmjs.com/package/@jidekaixin2dian/dsh-toolgate/v/0.2.7) · [Marketplace](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-toolgate/) · [Download](https://github.com/jidekaixin2dian/dsh-toolgate/releases/latest) · [Changelog](CHANGELOG.md)
+Editing local code in DeepSeek Harness (DSH)? Hide GitHub and browser tools for the task. Their hideable definitions stay out of the next prompt. Restore them when you need them, without reconnecting MCP.
 
-Toolgate brings MCP servers, skills and context budgets into one DeepSeek Harness (DSH) settings page. Hide tool definitions by server to focus the next prompt on the current task, then restore them when needed. MCP configuration and connections stay in place.
+[Marketplace](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-toolgate/) · [npm 0.2.8](https://www.npmjs.com/package/@jidekaixin2dian/dsh-toolgate/v/0.2.8) · [Changelog](CHANGELOG.md) · [中文](README.md)
 
-![Tool grouping illustration; example counts are not measured savings](assets/readme-schema-v2.svg)
+## Install
 
-## Hide tool definitions without disconnecting MCP
+Requires **DSH 0.2.1-rc.2 or newer and Node.js 24 or newer**.
 
-| Tab | What it does |
-|---|---|
-| Budget | Estimate context usage, hide groups / all MCP / the largest group, restore tools |
-| MCP servers | Add, edit, enable, disable and remove stdio or streamable-http servers |
-| Skills | Search, create and toggle by Session workspace; move eligible local skills to trash |
-
-Hide tool groups unrelated to the current task and restore them in one click when needed. MCP configuration and running processes stay in place; the next prompt receives the updated tool list. The page estimates tokens from schema and description length; the estimate is not a measurement of cost or speed. Settings-page budgets apply to all sessions and subagents; permitted session overrides affect only that session.
-
-## Install and update
-
-Requires **DSH >=0.2.1-rc.2 and Node >=24**. CI verifies DSH rc.2 / rc.3 / rc.4 / 0.2.2-rc.1 / 0.2.2-rc.5 / 0.2.3-alpha.3.
-
-Search for **dsh-toolgate**, author **jidekaixin2dian**, in the marketplace. Both npm and GitHub sources support version checks. Once the catalog recognizes the npm package it prefers npm; existing users can check under installed plugins. Catalog and registry data may take time to refresh.
-
-Desktop users install, update and remove plugins through the in-app marketplace, restarting when prompted. Web/CLI users can stop the corresponding session and run this command for the `web` profile; repeat it to update:
+- **Desktop:** Find **dsh-toolgate** by **jidekaixin2dian** in the in-app marketplace. Install, update or uninstall from there and restart when prompted.
+- **Web / CLI:** Stop the relevant session first, then install in the `web` profile. Run the same command in the same profile to update or switch a local install to npm.
 
 ```powershell
 dsh plugin --profile web add @jidekaixin2dian/dsh-toolgate --registry=https://registry.npmjs.org
 ```
 
-Offline packages are available in [Releases](https://github.com/jidekaixin2dian/dsh-toolgate/releases/latest). While Desktop owns a running profile, use its plugin manager and respect profile locks.
+Offline packages are available in [GitHub Releases](https://github.com/jidekaixin2dian/dsh-toolgate/releases/latest). Existing GitHub installs can still check for updates.
 
-## Get started
+## Open Settings → ToolGate
 
-1. Open **Settings → Toolgate** and review groups under Budget.
-2. Hide groups this task does not need. Changes apply from the next prompt and can be reversed.
-3. Before changing MCP or skills, verify the configuration scope or selected workspace Session.
+**Budget** · Hide tools individually or by group and see the estimated difference for the next prompt. The shortcuts for all MCP tools and the largest group keep your earlier selections.
 
-MCP edits preserve unrelated configuration and comments, back up before writing and reject ambiguous or read-only sources. Secret fields are retained by default and never returned in plaintext. Audit entries exclude secret values.
+**MCP servers** · Add, edit, enable, disable or remove stdio and streamable-http servers. Routine edits leave unrelated configuration in place and back up the previous file. Secret values are retained by default and never returned to the page.
 
-Skills retain source identity. Only matching local `.dsh/skills/<name>` directories can move to `.trash`; shared, bundled, custom and virtual sources stay read-only.
+**Skills** · Pick a workspace, then find, create or toggle skills. Eligible local skills move to `.trash`; shared, bundled and virtual sources aren’t deleted here.
 
-<details>
-<summary>Session tool and fixed global settings</summary>
+> **0.2.8:** Removing the last MCP server from a nested group leaves its neighbors alone. When two DSH instances change different settings, both edits are saved. If they edit the same setting, ToolGate asks you to reopen DSH before trying again. [All changes](CHANGELOG.md#028--2026-12-05)
+
+## Change only this session
+
+Ask the model to call ToolGate. Check the current settings, hide an unneeded group, then restore the global settings when you're done:
 
 ```text
 toolgate action=status
-toolgate action=session disabled=["mcp:github", "skills"]
+toolgate action=session disabled=["mcp:github"]
 toolgate action=reset
 ```
 
-`mcp` matches all MCP; `mcp:<server>` matches one. Settings apply globally to sessions and subagents, while Session overrides affect only that Session.
+The Settings page controls the global budget. Session overrides change which groups are hidden in that session; individual tool switches still use the global settings. Set `allowSessionOverride: false` to make the model tool read-only.
 
-Set `allowSessionOverride: false` to prevent the model from changing or resetting Session overrides. The settings page still controls the global gate.
+<details>
+<summary>Groups, presets and token estimates</summary>
+
+- `mcp` matches all MCP servers; `mcp:<server>` matches one. Ungrouped tools stay in Core. Core cannot be hidden as a group, but unprotected tools can be switched off individually.
+- Full, Standard and Lite presets leave the Skill catalog on. ToolGate can suggest groups for matching name prefixes; custom `rules` go in `toolgate.json`.
+- The first 80 tools per group are shown, but counts cover the whole group. Token estimates come from definition and description length, not billing or measured latency. PTC counts direct tools and keeps rules for indirect tools.
+- Some session-scoped tools remain listed but are blocked at dispatch. Hiding tools helps with context budgeting; it is not a permission sandbox.
 
 </details>
 
-Existing `.tgz` or local installations can use the same command in the same profile to switch to npm; GitHub installs remain updatable.
+<details>
+<summary>Configuration, backups and uninstall</summary>
 
-## Boundaries
+- MCP management writes to the active profile or global configuration. Edit launch overrides at their source. The last 20 backups stay under `DSH_HOME/backups/toolgate/` and may contain secrets.
+- Audit entries go to `DSH_HOME/toolgate-audit.jsonl`. Management uses DSH authentication. The host controls whether MCP configuration hot-reloads.
+- To uninstall from Web / CLI, stop the session and run `dsh plugin --profile web remove @jidekaixin2dian/dsh-toolgate`, then restart.
+- [Download snapshot (2026-11-06)](https://api.github.com/repos/jidekaixin2dian/dsh-toolgate/releases?per_page=100): 467 GitHub archive requests and [679 npm downloads](https://api.npmjs.org/downloads/point/2026-10-28:2026-11-04/@jidekaixin2dian%2Fdsh-toolgate). The 1,146 total counts downloads, not unique users.
 
-**Project and feedback** at the bottom of every settings tab opens this plugin's GitHub repository or a new issue.
+</details>
 
-- Hiding tools is context budgeting, **not a permission sandbox**. MCP processes keep running; permitted Session overrides can restore tools.
-- Token estimates use schema / description length. Neither estimates nor illustrated counts establish cost or latency savings.
-- Some dynamically scoped tools cannot be hidden; use their manager to unload them. Skill ZIP / folder import is not implemented.
-- MCP management writes configuration. Review changes to hand-edited files. Backups under `DSH_HOME/backups/toolgate/` retain the latest 20 after successful writes and **may contain original secrets; keep them private**.
-- Audit records are stored in `DSH_HOME/toolgate-audit.jsonl`. Management requires host authentication and the current profile, failing closed if either is missing.
-- Plugin updates require an app restart; existing MCP configuration changes can hot reload through the host.
-
-For Web/CLI removal, stop the corresponding session, run `dsh plugin --profile web remove @jidekaixin2dian/dsh-toolgate`, then restart the session.
-
-## Downloads
-
-| GitHub archives | npm | Combined |
-|---:|---:|---:|
-| [467](https://api.github.com/repos/jidekaixin2dian/dsh-toolgate/releases?per_page=100) | [679](https://api.npmjs.org/downloads/point/2026-10-28:2026-11-04/@jidekaixin2dian%2Fdsh-toolgate) | **1,146 requests** |
-
-Snapshot: 2026-11-06; npm data through 2026-11-04. GitHub counts installation archives; npm excludes `0.0.0-stage`. Includes repeat installs and automation, not unique users.
-
-[Development and verification](https://github.com/jidekaixin2dian/dsh-toolgate/blob/main/docs/development.md) · [Security](SECURITY.md) · [Issues](https://github.com/jidekaixin2dian/dsh-toolgate/issues)
+[Development and verification](docs/development.md) · [Security](SECURITY.md) · [Issues](https://github.com/jidekaixin2dian/dsh-toolgate/issues)
 
 MIT · Independent community plugin, not affiliated with DeepSeek.

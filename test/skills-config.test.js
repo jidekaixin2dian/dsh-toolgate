@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { installSkills } from '../lib/skills-runtime.js'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -78,3 +79,30 @@ test('Skill directory links and trash links cannot redirect a write or move outs
   assert.equal(fs.readFileSync(path.join(outside, 'SKILL.md'), 'utf8'), 'preserve')
 })
 
+
+test('a vanished Skill source no longer shadows a different Skill with the same name', async () => {
+  const original = { name: 'demo', provider: 'origin', source: 'bundled', description: 'original', content: 'original' }
+  let source = original, provider, onChange
+  const ctx = {
+    on(_event, fn) { onChange = fn }, effect() {},
+    skills: {
+      registerProvider(factory) { provider = factory({ invalidate() {} }) },
+      async get(_name, options) { return provider.list(options)[0] ?? source },
+      async list(options) { return [await this.get('demo', options)].filter(Boolean) },
+    },
+  }
+  const settings = { disabledSkills: [], skillRules: [] }
+  const manager = installSkills(ctx, settings, {}, () => {})
+  const before = await manager.list()
+  assert.equal((await manager.toggle({ ...before.skills[0], enabled: false })).skills[0].disabled, true)
+  source = { ...original, provider: 'replacement', description: 'new source' }
+  onChange()
+  await new Promise(resolve => setImmediate(resolve))
+  const { skills } = await manager.list()
+  assert.equal(skills[0].provider, 'replacement')
+  assert.equal(skills[0].disabled, false)
+  source = original
+  onChange()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal((await manager.list()).skills[0].disabled, true)
+})

@@ -71,3 +71,14 @@ test('optional host services fall back on an absent registration and preserve th
   assert.equal(serviceOn({ get: () => undefined, tools: direct }, 'tools'), direct)
   assert.equal(serviceOn({ get() { throw new Error('undeclared') } }, 'tools'), undefined)
 })
+
+test('a second store sharing a home preserves independently saved settings', t => {
+  const { home, file, commands } = fixture(t)
+  const other = createGateCommands(createSettingsStore(home), { audit() {}, invalidate() {} })
+  commands.setHiddenGroups(['watch'])
+  other.setHiddenTools(['ego_click'])
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).disabled, ['watch'])
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).disabledTools, ['ego_click'])
+  assert.throws(() => other.setHiddenGroups(['ego']), /同一项设置已在另一处更新/)
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).disabled, ['watch'])
+})
