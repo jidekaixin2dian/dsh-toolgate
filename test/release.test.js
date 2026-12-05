@@ -14,12 +14,17 @@ test('release source must be the version tag on main', () => {
 })
 
 test('all four checks must succeed, including their latest attempt', () => {
-  const checks = requiredChecks.map((name, id) => ({ name, id, head_sha: 'abc', app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success' }))
+  const checks = requiredChecks.map((name, id) => ({
+    name, id, head_sha: 'abc', app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success',
+    steps: [{ name: name.startsWith('unit (') ? 'Run unit tests' : 'Host regression and browser settings', conclusion: 'success' }],
+  }))
   validateChecks(checks, 'abc')
   assert.throws(() => validateChecks(checks.slice(1), 'abc'))
   assert.throws(() => validateChecks(checks, 'other'))
   assert.throws(() => validateChecks([...checks, { ...checks[0], id: 99, conclusion: 'failure' }], 'abc'))
   assert.throws(() => validateChecks(checks.map(check => ({ ...check, app: { slug: 'other' } })), 'abc'))
+  const docsOnlyRun = checks.map(check => ({ ...check, steps: check.steps.map(step => ({ ...step, conclusion: 'skipped' })) }))
+  assert.throws(() => validateChecks(docsOnlyRun, 'abc'), /Required tests did not run/)
 })
 
 test('release archive selection rejects drafts, mismatched tags, and ambiguous archives', () => {
