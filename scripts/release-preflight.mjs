@@ -20,6 +20,9 @@ export function validateChecks(checks, head) {
     const latest = checks.filter(check => check.name === name && check.app?.slug === 'github-actions'
       && check.head_sha === head).sort((a, b) => b.id - a.id)[0]
     assert.ok(latest?.status === 'completed' && latest.conclusion === 'success', `Required check is not successful: ${name}`)
+    const testStep = name.startsWith('unit (') ? 'Run unit tests' : 'Host regression and browser settings'
+    assert.ok(latest.steps?.some(step => step.name === testStep && step.conclusion === 'success'),
+      `Required tests did not run: ${name}`)
   }
 }
 

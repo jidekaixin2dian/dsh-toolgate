@@ -6,95 +6,148 @@ on:
 permissions:
   contents: read
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+    steps:
+      - id: checkout
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        if: steps.checkout.outcome == 'success'
+        continue-on-error: true
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha || github.event.after }}
+        run: node scripts/validation-scope.mjs
+
+  # Keep all four matrix jobs on docs-only changes so their check names stay the same.
   unit:
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
+      - name: Documentation-only change
+        if: needs.scope.outputs.docs_only == 'true'
+        run: echo 'Only documentation changed; full validation is not needed.'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: needs.scope.outputs.docs_only != 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           node-version: '24.22.3'
           cache: npm
       - run: npm ci --ignore-scripts --legacy-peer-deps
-      - run: npm test
+        if: needs.scope.outputs.docs_only != 'true'
+      - name: Run unit tests
+        if: needs.scope.outputs.docs_only != 'true'
+        run: npm test
       - run: npm run pack:check
+        if: needs.scope.outputs.docs_only != 'true'
   host:
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
+      - name: Documentation-only change
+        if: needs.scope.outputs.docs_only == 'true'
+        run: echo 'Only documentation changed; full validation is not needed.'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: needs.scope.outputs.docs_only != 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           node-version: '24.22.3'
           cache: npm
       - run: npm ci --ignore-scripts --legacy-peer-deps
+        if: needs.scope.outputs.docs_only != 'true'
       - run: npm install --global pnpm@11.28.5 --ignore-scripts
+        if: needs.scope.outputs.docs_only != 'true'
       - run: npm run setup:host
-      - if: runner.os == 'Linux'
+        if: needs.scope.outputs.docs_only != 'true'
+      - if: runner.os == 'Linux' && needs.scope.outputs.docs_only != 'true'
         run: npx --no-install playwright install --with-deps chromium
       - name: Host regression and browser settings
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run test:host
         env:
           TOOLGATE_BROWSER: '1'
           TOOLGATE_RESULTS: work/results/022-rc5
       - name: Prepare minimum supported host
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run setup:host
         env:
           TOOLGATE_HOST_VERSION: rc.2
       - name: Minimum host and browser regression
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run test:host
         env:
           TOOLGATE_HOST_VERSION: rc.2
           TOOLGATE_BROWSER: '1'
           TOOLGATE_RESULTS: work/results/rc2
       - name: Prepare previous supported host
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run setup:host
         env:
           TOOLGATE_HOST_VERSION: rc.3
       - name: Previous host and browser regression
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run test:host
         env:
           TOOLGATE_HOST_VERSION: rc.3
           TOOLGATE_BROWSER: '1'
           TOOLGATE_RESULTS: work/results/rc3
       - name: Prepare 0.2.1-rc.4 compatibility host
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run setup:host
         env:
           TOOLGATE_HOST_VERSION: rc.4
       - name: 0.2.1-rc.4 host and browser regression
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run test:host
         env:
           TOOLGATE_HOST_VERSION: rc.4
           TOOLGATE_BROWSER: '1'
           TOOLGATE_RESULTS: work/results/rc4
       - name: Prepare 0.2.2-rc.1 compatibility host
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run setup:host
         env:
           TOOLGATE_HOST_VERSION: 0.2.2-rc.1
       - name: 0.2.2-rc.1 host and browser regression
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run test:host
         env:
           TOOLGATE_HOST_VERSION: 0.2.2-rc.1
           TOOLGATE_BROWSER: '1'
           TOOLGATE_RESULTS: work/results/022-rc1
       - name: Prepare DSH 0.2.3-alpha.3
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run setup:host
         env:
           TOOLGATE_HOST_VERSION: 0.2.3-alpha.3
       - name: DSH 0.2.3-alpha.3 host regression
+        if: needs.scope.outputs.docs_only != 'true'
         run: npm run test:host
         env:
           TOOLGATE_HOST_VERSION: 0.2.3-alpha.3
           TOOLGATE_RESULTS: work/results/023-alpha3
           TOOLGATE_BROWSER: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: always() && needs.scope.outputs.docs_only != 'true'
         with:
           name: host-${{ matrix.os }}
           path: work/results/
