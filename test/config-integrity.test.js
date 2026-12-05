@@ -162,3 +162,21 @@ test('profile and workspace come from the selected host context, never another i
   assert.equal(skillView(ctx, { sessionId: 'selected-session' }).cwd, cwd)
   assert.throws(() => skillView(ctx, { sessionId: 'gone' }), /会话/)
 })
+
+test('removing the last MCP from a nested group preserves its outer siblings', t => {
+  const source = `- insert:
+    - {id: plugin-keep, name: example-plugin}
+    - id: group-mcp
+      group: true
+      config:
+        - {id: demo, name: '${MCP}', config: {serverName: demo, command: node}}
+`
+  const { p, manager } = fixture(t, source)
+  assert.deepEqual(manager.listServers().rows.map(row => row.id), ['demo'])
+  manager.removeServer('demo')
+  const [{ insert }] = parse(fs.readFileSync(p, 'utf8'))
+  assert.deepEqual(insert, [
+    { id: 'plugin-keep', name: 'example-plugin' },
+    { id: 'group-mcp', group: true, config: [] },
+  ])
+})

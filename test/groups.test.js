@@ -96,3 +96,13 @@ test('budget savings count exact switches, skip protected and scope-local tools,
   assert.equal(report.groups.find(group => group.id === 'ego').tools.find(tool => tool.name === 'plugin_manager').hidden, false)
   assert.equal(report.groups.find(group => group.id === 'ego').tools.find(tool => tool.name === 'run_code').hidden, false)
 })
+
+test('a direct-only PTC catalog cannot mark indirect tool rules as invalid', () => {
+  const report = buildGroupReport({
+    schemas: [{ name: 'run_code' }], hideableNames: [], catalog: [],
+    disabledGroups: [], disabledToolNames: ['mcp__sample__query'],
+    userRules: [], preset: 'custom', directOnly: true,
+  })
+  assert.deepEqual(report.disabledTools, ['mcp__sample__query'])
+  assert.deepEqual(report.unknownTools, [])
+})

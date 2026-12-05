@@ -7,7 +7,8 @@ const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'ut
 
 // Minimal React stand-in: it renders function components and class components
 // once, so a crash inside a section child surfaces here instead of at runtime.
-function createReact() {
+function createReact(status) {
+  let first = true
   class Component {
     constructor(props) { this.props = props || {}; this.state = {} }
     setState(next) { this.state = Object.assign({}, this.state, next) }
@@ -31,23 +32,28 @@ function createReact() {
     createElement,
     Fragment: Symbol('Fragment'),
     nodes,
-    useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useState(initial) {
+      const value = first && status ? status : typeof initial === 'function' ? initial() : initial
+      first = false
+      return [value, () => {}]
+    },
     useEffect: () => {},
     useMemo: (factory) => factory(),
     useRef: (value) => ({ current: value }),
   }
 }
 
-function loadPlugin() {
+function loadPlugin({ status, fetch } = {}) {
   const rows = []
   const context = vm.createContext({
     window: { __ModuleLoader__: { load(row) { rows.push(row) } } },
     console,
+    fetch,
     navigator: { language: 'zh-CN' },
   })
   vm.runInContext(source, context)
   assert.equal(rows.length, 1)
-  const react = createReact()
+  const react = createReact(status)
   const exports = rows[0].factory((specifier) => {
     if (specifier === 'react') return react
     throw new Error(`unexpected require: ${specifier}`)
@@ -119,4 +125,32 @@ test('the project links follow the active locale when the service is available',
   exports.apply(chinese.ctx)
   const chineseNode = projectLinksOf(chinese.registrations[0].component())
   assert.equal(chineseNode.props['aria-label'], '项目与反馈')
+})
+
+test('budget shortcuts keep hidden groups and choose only a visible, hideable group', () => {
+  const writes = []
+  const { exports, react } = loadPlugin({
+    status: {
+      disabled: ['watch'], totals: { full: 100, current: 80, saved: 20 },
+      groups: [
+        { id: 'watch', label: 'watch', count: 1, tokens: 35, hideableTokens: 35 },
+        { id: 'ego', label: 'ego', count: 1, tokens: 45, hideableTokens: 0 },
+        { id: 'remote', label: 'remote', count: 1, tokens: 20, hideableTokens: 20 },
+      ],
+    },
+    fetch: (_url, request) => {
+      writes.push(JSON.parse(request.body))
+      return Promise.resolve({ json: () => Promise.resolve({ ok: true }) })
+    },
+  })
+  const { ctx, registrations } = makeContext(() => undefined)
+  exports.apply(ctx)
+  registrations[0].component()
+  for (const label of ['关闭全部 MCP', '关闭最大组']) {
+    react.nodes.find(node => node.type === 'button' && node.children.includes(label)).props.onClick()
+  }
+  assert.deepEqual(writes, [
+    { op: 'set', args: { disabled: ['watch', 'mcp'] } },
+    { op: 'set', args: { disabled: ['watch', 'remote'] } },
+  ])
 })

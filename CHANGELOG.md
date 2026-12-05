@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.8 — 2026-12-05
+
+### 中文
+
+- 删除嵌套组里的最后一个 MCP 时，只删所选服务器，保留旁边的插件配置。
+- 两个 DSH 实例分别改不同设置时，保存两次也不会丢掉先前的修改。改到同一项时会提示，不再静默覆盖。
+- 预算页的快捷关组按钮保留已隐藏的组。PTC 不会因看不到间接工具，就把它们的逐项开关列为无效。
+- 原始来源卸载后，停用的 Skill 不再占住列表，也不会挡住另一个同名 Skill。
+
+### English
+
+- Removing the last MCP server from a nested group now leaves neighboring plugin entries intact.
+- When two DSH instances change different settings, both edits persist. Conflicting edits are reported instead of silently overwriting settings.
+- Budget shortcuts preserve groups you already hid. PTC no longer treats switches for indirect tools as invalid just because they aren’t listed.
+- Disabled skills stop appearing when their original source is removed, and no longer shadow a different skill with the same name.
+
 ## 0.2.7 — 2026-12-02
 
 ### 中文

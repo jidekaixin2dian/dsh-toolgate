@@ -275,6 +275,18 @@ it('disabled Skill identities survive reload without affecting a same-name scope
   expect((await h.post('skill-toggle', { ...scoped, sessionId: 'skill-owner', enabled: false })).status).toBe(400)
 })
 
+it('a disabled Skill disappears when its original host registration is removed', async () => {
+  const h = await harness()
+  const dispose = h.ctx.skills.register({
+    name: 'temporary-skill', description: 'synthetic original', source: 'runtime', content: 'temporary',
+  })
+  const row = (await h.post('skills-list')).value.skills.find((item: any) => item.name === 'temporary-skill')
+  expect((await h.post('skill-toggle', { ...row, enabled: false })).value.ok).toBe(true)
+  expect((await h.ctx.skills.get('temporary-skill', { cwd: h.a }))!.invocation.modelInvocable).toBe(false)
+  dispose()
+  await expect.poll(() => h.ctx.skills.get('temporary-skill', { cwd: h.a })).toBeUndefined()
+})
+
 it('standalone composition agrees with the official host on nested inserts, name guards and replacement overrides', () => {
   const base = [{ id: 'group', name: 'group-plugin', group: true, config: [{ id: 'nested', name: 'original', config: { keep: true } }] }]
   const patches = [
