@@ -4,7 +4,7 @@ fs.mkdirSync('work', { recursive: true })
 if (!fs.existsSync(directory)) run('git', ['clone', '--filter=blob:none', '--depth', '1', '--branch', tag, 'https://github.com/deepseek-ai/deepseek-harness.git', directory])
 checkHost()
 const filters = ['@deepseek-ai/dsh-root', '@deepseek-ai/dsh-agent-loop-testkit...', '@deepseek-ai/dsh-host-webserver...', '@deepseek-ai/dsh-client-connection...', '@deepseek-ai/dsh-skill-filesystem...', '@deepseek-ai/dsh-app-boot...']
-if (['0.2.3-alpha.2', '0.2.3-alpha.3'].includes(version)) filters.push('@deepseek-ai/dsh-host-authentication-token...')
+if (version.startsWith('0.2.3-alpha.')) filters.push('@deepseek-ai/dsh-host-authentication-token...')
 const args = ['install', '--frozen-lockfile', '--ignore-scripts', ...filters.flatMap(name => ['--filter', name])]
 if (process.platform === 'win32') run(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'pnpm.cmd', ...args], directory)
 else run('pnpm', args, directory)

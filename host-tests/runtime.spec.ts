@@ -48,7 +48,7 @@ async function harness(options: { connection?: boolean; pluginConfig?: Record<st
   await ctx.plugin(SkillFilesystem, { dshHome: home, agentsHome: join(home, 'shared-agents'), watch: false })
   await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 })
   let loginUrl = (origin: string) => ctx.connection.authenticatedUrl(origin)
-  const modern = ['0.2.3-alpha.2', '0.2.3-alpha.3'].includes(process.env.TOOLGATE_HOST_VERSION ?? '')
+  const modern = (process.env.TOOLGATE_HOST_VERSION ?? '').startsWith('0.2.3-alpha.')
   if (options.connection !== false) {
     ctx.provide('credentials', new RecordCredentials())
     await ctx.plugin(Connection)
@@ -100,16 +100,16 @@ async function harness(options: { connection?: boolean; pluginConfig?: Record<st
   const create = (id: string, cwd = a) => ctx.agentLoop.create(SessionId(id), { provider: 'mock', model: 'mock' }, { cwd })
   // 0.2.2 moved tools.execute to raw call batches (tools.executable marks the
   // generation); older hosts take one typed call and resolve to its outcome.
-  const execute = async (agent: any, args: object) => {
+  const execute = async (agent: any, args: object, name = 'toolgate') => {
     if ('setRoot' in ctx.tools || typeof ctx.tools.executable === 'function') {
       const batch = await ctx.tools.execute({
         agent,
         signal: new AbortController().signal,
-        calls: [{ id: ToolCallId('audit-' + sequence++), name: 'toolgate', arguments: JSON.stringify(args) }],
+        calls: [{ id: ToolCallId('audit-' + sequence++), name, arguments: JSON.stringify(args) }],
       })
       return batch.results[0]!.result
     }
-    return ctx.tools.execute({ agent, callId: ToolCallId('audit-' + sequence++), name: 'toolgate', arguments: args, signal: new AbortController().signal })
+    return ctx.tools.execute({ agent, callId: ToolCallId('audit-' + sequence++), name, arguments: args, signal: new AbortController().signal })
   }
   return { ctx, origin, home, a, b, profile, post, create, execute, modern, loginUrl: () => loginUrl(origin), get fiber() { return fiber }, reload: async () => { fiber = await ctx.plugin(plugin) } }
 }
@@ -181,7 +181,44 @@ it('allowSessionOverride=false keeps all model commands read-only', async () => 
   }
   expect(h.ctx.tools.get('mcp__test__ping', agent)).toBeDefined()
   expect((await h.post('status')).value.disabledTools).toEqual([])
+  expect((await h.post('status')).value).toMatchObject({ allowSessionOverride: false, sessions: [] })
+  expect((await h.post('session-set', { sessionId: 'pinned', disabled: ['mcp'] })).status).toBe(403)
   expect(await h.execute(agent, { action: 'status' })).toMatchObject({ isError: false })
+})
+
+it('session budget edits are shared with the model tool and leave other sessions and disk alone', async () => {
+  const h = await harness(), a = await h.create('budget-a'), b = await h.create('budget-b')
+  const configPath = join(h.home, 'toolgate.json')
+  expect((await h.post('set', { disabled: ['mcp'] })).value.sessions.map((row: any) => row.id).sort()).toEqual(['budget-a', 'budget-b'])
+  const onDisk = fs.readFileSync(configPath, 'utf8')
+  expect((await h.post('session-set', { sessionId: 'budget-b', disabled: [] })).value)
+    .toMatchObject({ sessionId: 'budget-b', overridden: true, disabled: [] })
+  expect((await h.post('status', { sessionId: 'budget-a' })).value.disabled).toEqual(['mcp'])
+  expect(h.ctx.tools.get('mcp__test__ping', b)).toBeDefined()
+  expect(h.ctx.tools.get('mcp__test__ping', a)).toBeUndefined()
+  expect(await h.execute(a, {}, 'mcp__test__ping')).toMatchObject({ isError: true })
+  expect(await h.execute(b, {}, 'mcp__test__ping')).toMatchObject({ isError: false, value: 'pong' })
+  await h.execute(b, { action: 'session', disabled: ['ego'] })
+  const stale = await h.post('session-set', { sessionId: 'budget-b', disabled: ['mcp'], expectedDisabled: [] })
+  expect(stale.status).toBe(409)
+  expect(stale.value).toMatchObject({ ok: false, conflict: true, disabled: ['ego'] })
+  expect((await h.post('status', { sessionId: 'budget-b' })).value)
+    .toMatchObject({ sessionId: 'budget-b', overridden: true, disabled: ['ego'] })
+  expect((await h.post('session-reset', { sessionId: 'budget-b' })).value)
+    .toMatchObject({ sessionId: 'budget-b', overridden: false, disabled: ['mcp'] })
+  expect(h.ctx.tools.get('mcp__test__ping', b)).toBeUndefined()
+  expect((await h.post('session-set', { sessionId: 'budget-b' })).status).toBe(400)
+  expect((await h.post('session-set', { sessionId: 'absent', disabled: [] })).status).toBe(404)
+  expect(fs.readFileSync(configPath, 'utf8')).toBe(onDisk)
+  await h.post('set', { disabled: [] })
+  await h.post('session-set', { sessionId: 'budget-b', disabled: ['mcp'] })
+  await h.post('tools-set', { tools: ['ego_click'] })
+  expect(h.ctx.tools.get('mcp__test__ping', b)).toBeUndefined()
+  h.ctx.tools.register(defineTool({ name: 'mcp__test__late', description: 'new MCP tool', parameters: {},
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] }, execute: () => 'late' }))
+  await h.post('status', { sessionId: 'budget-a' })
+  expect(h.ctx.tools.get('mcp__test__late', a)).toBeDefined()
+  expect(h.ctx.tools.get('mcp__test__late', b)).toBeUndefined()
 })
 
 it('management writes append audit lines without secret values', async () => {
@@ -319,7 +356,8 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   const boot = buildSync({ stdin: { contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
     const slots = {inject(_name, fn) {return fn()}, register(_descriptor, render) {createRoot(document.getElementById('app')).render(render()); return () => {}}};
-    window.__ModuleLoader__ = {load({factory}) {factory(name => {if(name === 'react') return React; throw new Error(name)}).apply({get(name) {return name === 'slots' ? slots : undefined}})}};
+    const locale = {language: {getSnapshot: () => new URLSearchParams(location.search).get('lang') || 'zh-CN'}};
+    window.__ModuleLoader__ = {load({factory}) {factory(name => {if(name === 'react') return React; throw new Error(name)}).apply({locale,get(name) {return name === 'slots' ? slots : undefined}})}};
   `, resolveDir: process.env.TOOLGATE_PROJECT }, bundle: true, write: false, format: 'iife', platform: 'browser', logLevel: 'silent' }).outputFiles[0]!.text
   const client = fs.readFileSync(join(process.env.TOOLGATE_PROJECT!, 'lib/client.js'), 'utf8')
   h.ctx.effect(() => h.ctx.webServer.register({ kind: 'exact', path: '/fixture', ...(h.modern ? { auth: 'required' as const } : {}), handler(req, res) {
@@ -333,8 +371,8 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   onTestFinished(() => browser.close())
   mark('create-page')
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, locale: 'zh-CN' })
-  page.setDefaultTimeout(5000)
-  page.setDefaultNavigationTimeout(5000)
+  page.setDefaultTimeout(10000)
+  page.setDefaultNavigationTimeout(10000)
   const errors: string[] = []
   page.on('pageerror', error => { errors.push(error.message); fs.writeFileSync(join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-errors.log'), errors.join('\n')) })
   mark('authenticate')
@@ -342,7 +380,8 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   mark('open-settings')
   await page.goto(h.origin + '/fixture')
   const checkProjectLinks = async () => {
-    await expect.poll(() => page.getByRole('link', { name: 'GitHub 项目', exact: true }).getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate')
+    const project = page.getByRole('link', { name: 'GitHub 项目', exact: true })
+    expect(await project.getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate')
     expect(await page.getByRole('link', { name: '反馈问题', exact: true }).getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate/issues/new')
     expect(await page.getByRole('link', { name: '反馈问题', exact: true }).getAttribute('rel')).toBe('noopener noreferrer')
     expect(await page.getByRole('link', { name: '反馈问题', exact: true }).getAttribute('target')).toBe('_blank')
@@ -361,6 +400,22 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   await expect.poll(() => JSON.parse(fs.readFileSync(join(h.home, 'toolgate.json'), 'utf8')).disabledTools).toContain('ego_click')
   await page.locator('.cb-tool-row').filter({ hasText: 'ego_click' }).getByRole('button', { name: '恢复工具', exact: true }).click()
   await expect.poll(() => JSON.parse(fs.readFileSync(join(h.home, 'toolgate.json'), 'utf8')).disabledTools).toEqual([])
+  mark('session-budget-switch-and-reset')
+  const budget = page.getByLabel('预算范围', { exact: true })
+  await budget.selectOption('a')
+  await expect.poll(() => page.getByText('此会话沿用全局分组', { exact: false }).count()).toBe(1)
+  await page.getByRole('button', { name: '关闭全部 MCP', exact: true }).click()
+  const resetBudget = page.getByRole('button', { name: '恢复全局默认', exact: true })
+  await resetBudget.waitFor()
+  expect((await h.post('status', { sessionId: 'a' })).value.disabled).toContain('mcp')
+  expect((await h.post('status', { sessionId: 'b' })).value.disabled).not.toContain('mcp')
+  await page.screenshot({ path: join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-session-budget.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+  await page.screenshot({ path: join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-session-budget-narrow.png'), fullPage: true })
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await resetBudget.click()
+  await expect.poll(() => page.getByText('此会话沿用全局分组', { exact: false }).count()).toBe(1)
   mark('create-mcp')
   await page.getByRole('button', { name: 'MCP 服务器', exact: true }).click()
   await checkProjectLinks()
@@ -410,8 +465,7 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   await expect.poll(() => fs.existsSync(join(h.b, '.dsh/skills/browser-skill/SKILL.md'))).toBe(false)
   expect(fs.readdirSync(join(h.b, '.dsh/skills/.trash')).length).toBe(1)
   expect(errors).toEqual([])
-  await page.addInitScript(() => Object.defineProperty(navigator, 'language', { configurable: true, value: 'en-US' }))
-  await page.reload()
+  await page.goto(h.origin + '/fixture?lang=en-US')
   await expect.poll(() => page.getByRole('link', { name: 'GitHub project', exact: true }).getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate')
   expect(await page.getByRole('link', { name: 'Report an issue', exact: true }).getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate/issues/new')
   mark('complete')

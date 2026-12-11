@@ -127,7 +127,7 @@ test('the project links follow the active locale when the service is available',
   assert.equal(chineseNode.props['aria-label'], '项目与反馈')
 })
 
-test('budget shortcuts keep hidden groups and choose only a visible, hideable group', () => {
+test('budget shortcuts keep hidden groups and choose only a visible, hideable group', async () => {
   const writes = []
   const { exports, react } = loadPlugin({
     status: {
@@ -147,7 +147,7 @@ test('budget shortcuts keep hidden groups and choose only a visible, hideable gr
   exports.apply(ctx)
   registrations[0].component()
   for (const label of ['关闭全部 MCP', '关闭最大组']) {
-    react.nodes.find(node => node.type === 'button' && node.children.includes(label)).props.onClick()
+    await react.nodes.find(node => node.type === 'button' && node.children.includes(label)).props.onClick()
   }
   assert.deepEqual(writes, [
     { op: 'set', args: { disabled: ['watch', 'mcp'] } },

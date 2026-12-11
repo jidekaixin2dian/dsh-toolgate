@@ -4,7 +4,7 @@
 
 在 DeepSeek Harness（DSH）里，改一段本地代码时，可以先收起 GitHub 和浏览器工具。下一轮不再带上能隐藏的工具定义；需要时打开，同一条 MCP 连接还能继续用。
 
-[插件市场](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-toolgate/) · [npm 0.2.8](https://www.npmjs.com/package/@jidekaixin2dian/dsh-toolgate/v/0.2.8) · [更新记录](CHANGELOG.md) · [English](README.en.md)
+[插件市场](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-toolgate/) · [npm 0.3.0](https://www.npmjs.com/package/@jidekaixin2dian/dsh-toolgate/v/0.3.0) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
 ## 安装
 
@@ -27,11 +27,11 @@ dsh plugin --profile web add @jidekaixin2dian/dsh-toolgate --registry=https://re
 
 **Skills** · 选工作区再搜索、创建或停用 Skill。符合条件的本地 Skill 可以移到 `.trash`，共享、内置和虚拟来源的文件不在这里删除。
 
-> **0.2.8**：删除嵌套分组里的最后一个 MCP 只移除该条配置，保留同层其他插件。两个 DSH 实例分别改不同项，两次修改都会保存；改到同一项时会提示重开后再改。[完整改动](CHANGELOG.md#028--2026-12-05)
-
 ## 只改当前会话
 
-在 DSH 会话中让模型调用 ToolGate。先看当前状态，再隐藏一组；用完恢复全局设置：
+在「预算范围」中选择已载入的会话。调整隐藏分组后，下一次模型请求开始生效。「恢复全局默认」会清除本会话的改动。逐工具开关沿用全局设置。会话关闭或插件重载后会丢弃这份覆盖。
+
+也可以让模型调用同一套开关。
 
 ```text
 toolgate action=status
@@ -39,7 +39,7 @@ toolgate action=session disabled=["mcp:github"]
 toolgate action=reset
 ```
 
-设置页改的是全局预算。会话覆盖只调整当前会话的隐藏组，逐工具设置仍用全局值。配置 `allowSessionOverride: false` 后，模型只能查看状态。
+配置 `allowSessionOverride: false` 可关闭会话覆盖，同时将模型工具设为只读。
 
 <details>
 <summary>分组、预设与 token 估算</summary>

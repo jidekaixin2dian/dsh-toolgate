@@ -134,16 +134,16 @@ jobs:
           TOOLGATE_HOST_VERSION: 0.2.2-rc.1
           TOOLGATE_BROWSER: '1'
           TOOLGATE_RESULTS: work/results/022-rc1
-      - name: Prepare DSH 0.2.3-alpha.3
+      - name: Prepare DSH 0.2.3-alpha.4
         if: needs.scope.outputs.docs_only != 'true'
         run: npm run setup:host
         env:
-          TOOLGATE_HOST_VERSION: 0.2.3-alpha.3
-      - name: DSH 0.2.3-alpha.3 host regression
+          TOOLGATE_HOST_VERSION: 0.2.3-alpha.4
+      - name: DSH 0.2.3-alpha.4 host regression
         if: needs.scope.outputs.docs_only != 'true'
         run: npm run test:host
         env:
-          TOOLGATE_HOST_VERSION: 0.2.3-alpha.3
+          TOOLGATE_HOST_VERSION: 0.2.3-alpha.4
           TOOLGATE_RESULTS: work/results/023-alpha3
           TOOLGATE_BROWSER: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

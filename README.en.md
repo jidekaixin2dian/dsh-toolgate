@@ -4,7 +4,7 @@
 
 Editing local code in DeepSeek Harness (DSH)? Hide GitHub and browser tools for the task. Their hideable definitions stay out of the next prompt. Restore them when you need them, without reconnecting MCP.
 
-[Marketplace](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-toolgate/) · [npm 0.2.8](https://www.npmjs.com/package/@jidekaixin2dian/dsh-toolgate/v/0.2.8) · [Changelog](CHANGELOG.md) · [中文](README.md)
+[Marketplace](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-toolgate/) · [npm 0.3.0](https://www.npmjs.com/package/@jidekaixin2dian/dsh-toolgate/v/0.3.0) · [Changelog](CHANGELOG.md) · [中文](README.md)
 
 ## Install
 
@@ -27,11 +27,11 @@ Offline packages are available in [GitHub Releases](https://github.com/jidekaixi
 
 **Skills** · Pick a workspace, then find, create or toggle skills. Eligible local skills move to `.trash`; shared, bundled and virtual sources aren’t deleted here.
 
-> **0.2.8:** Removing the last MCP server from a nested group leaves its neighbors alone. When two DSH instances change different settings, both edits are saved. If they edit the same setting, ToolGate asks you to reopen DSH before trying again. [All changes](CHANGELOG.md#028--2026-12-05)
-
 ## Change only this session
 
-Ask the model to call ToolGate. Check the current settings, hide an unneeded group, then restore the global settings when you're done:
+Pick a loaded session from the budget selector. Group changes take effect on the next model request. Use the reset button to return to the global defaults. Individual tool switches follow the global settings. Closing the session or reloading the plugin clears its override.
+
+The model can use the same controls.
 
 ```text
 toolgate action=status
@@ -39,7 +39,7 @@ toolgate action=session disabled=["mcp:github"]
 toolgate action=reset
 ```
 
-The Settings page controls the global budget. Session overrides change which groups are hidden in that session; individual tool switches still use the global settings. Set `allowSessionOverride: false` to make the model tool read-only.
+Set `allowSessionOverride: false` to turn off session overrides and make the model tool read-only.
 
 <details>
 <summary>Groups, presets and token estimates</summary>
