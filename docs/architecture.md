@@ -18,6 +18,6 @@
 
 设置命令先保存候选值，成功后更新共享设置对象。Skill provider 持有同一设置对象，其来源身份和失败恢复仍由 skills-runtime 管理。运行资源不写进 toolgate.json。
 
-具名 preset 是 lite/standard/full；前端 applyGroupSelection 表示一次组选项修改。会话覆盖独立于全局设置。restrict 控制模型看见的 schema，guard 检查实际调用，二者使用相同隐藏判定。
+具名 preset 是 lite/standard/full。全局命令保存到原配置。预算页从宿主已载入的 Agent 会话中选择目标，并与模型工具共享同一个会话覆盖。覆盖只包含隐藏分组，随 Agent 销毁或插件重载清除。restrict 控制模型看见的 schema，guard 检查实际调用，二者使用相同隐藏判定。
 
 `npm test` 包含可独立运行的规则/持久化测试；缺少明确的宿主 peer 时入口集成用例会显示 skip，其他导入错误直接失败。真实宿主与浏览器运行方法见 [开发与验证](development.md)。

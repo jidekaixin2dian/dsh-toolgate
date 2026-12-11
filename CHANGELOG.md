@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-12-10
+
+### 中文
+
+- 「设置 → 工具闸门 → 预算」可选已载入的会话，查看它的工具预算、隐藏分组或恢复全局默认。设置与 `toolgate action=session` 共享，关闭会话即清除覆盖。逐工具开关沿用全局设置。
+- 预算页在切换会话时会等待对应数据，避免旧请求的结果覆盖新选择。项目和反馈入口移到设置页顶部。
+
+### English
+
+- Pick a loaded session under Settings → ToolGate → Budget to inspect its tool budget, hide groups or return to the global defaults. The model's `toolgate action=session` uses the same override. It clears when the session closes. Individual tool switches follow the global settings.
+- The budget page waits for the selected session's data when you switch sessions. Project and feedback links are at the top of settings.
+
 ## 0.2.8 — 2026-12-05
 
 ### 中文

@@ -14,7 +14,7 @@ npm run pack:check
 
 需要 Git 与 pnpm（锁定宿主使用 11.28.5）。宿主源码和临时 DSH_HOME 均位于 `work/`，不使用正式 profile 或 API Key。`TOOLGATE_HOST` 可指向同一固定 commit 的已有干净 checkout。
 
-单元回归覆盖 YAML 精确编辑、复杂参数、真实补丁顺序、写入失败回滚、来源和路径检查。宿主套件使用真实 Cordis/tools/skills、HTTP 服务器和 Cookie 认证；设置 `TOOLGATE_BROWSER=1` 时还运行真实 React 设置页的浏览器操作（Windows 使用 Edge，Linux 先运行 `npx --no-install playwright install --with-deps chromium`）。CI 在 Windows/Linux 都执行单元、宿主、浏览器和安装包检查。这些设置页测试不是完整 Desktop 外壳或真实模型验收。
+单元回归覆盖 YAML 精确编辑、复杂参数、真实补丁顺序、写入失败回滚、来源和路径检查。宿主套件使用真实 Cordis/tools/skills、HTTP 服务器和 Cookie 认证。默认宿主为 DSH 0.2.2-rc.5，设置 `TOOLGATE_HOST_VERSION=0.2.3-alpha.4` 可复测预览宿主。设置 `TOOLGATE_BROWSER=1` 时运行 React 设置页的浏览器操作，覆盖预算范围切换、恢复全局、MCP 和 Skill。Windows 使用 Edge，Linux 先运行 `npx --no-install playwright install --with-deps chromium`。
 
 [GitHub](https://github.com/jidekaixin2dian/dsh-toolgate) · [Releases](https://github.com/jidekaixin2dian/dsh-toolgate/releases) · MIT
 
@@ -40,7 +40,7 @@ npm run pack:check
 
 Git and pnpm are required; the pinned host uses pnpm 11.28.5. Host source and temporary DSH_HOME data stay under `work/`, without production profiles or API keys. `TOOLGATE_HOST` can select an existing clean checkout at the exact pinned commit.
 
-Unit regressions cover precise YAML changes, complex arguments, patch precedence, failed-write rollback and path/source identity. The host suite uses real Cordis/tools/skills, HTTP and Cookie authentication. With `TOOLGATE_BROWSER=1` it also exercises the actual React settings page in Edge on Windows or Chromium on Linux (`npx --no-install playwright install --with-deps chromium`). CI runs unit, host, browser and package-install checks on Windows and Linux. These settings tests do not certify the complete Desktop shell or real-model behavior.
+Unit regressions cover precise YAML changes, complex arguments, patch precedence, failed-write rollback and path/source identity. The host suite uses real Cordis/tools/skills, HTTP and cookie authentication. It defaults to DSH 0.2.2-rc.5. Set `TOOLGATE_HOST_VERSION=0.2.3-alpha.4` for the preview host. With `TOOLGATE_BROWSER=1` the browser tests exercise budget scope selection, reset, MCP and Skills in Edge on Windows or Chromium on Linux (`npx --no-install playwright install --with-deps chromium`).
 
 [GitHub](https://github.com/jidekaixin2dian/dsh-toolgate) · [Releases](https://github.com/jidekaixin2dian/dsh-toolgate/releases) · MIT
 
