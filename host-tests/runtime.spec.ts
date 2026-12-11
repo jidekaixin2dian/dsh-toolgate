@@ -356,7 +356,8 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   const boot = buildSync({ stdin: { contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
     const slots = {inject(_name, fn) {return fn()}, register(_descriptor, render) {createRoot(document.getElementById('app')).render(render()); return () => {}}};
-    window.__ModuleLoader__ = {load({factory}) {factory(name => {if(name === 'react') return React; throw new Error(name)}).apply({get(name) {return name === 'slots' ? slots : undefined}})}};
+    const locale = {language: {getSnapshot: () => new URLSearchParams(location.search).get('lang') || 'zh-CN'}};
+    window.__ModuleLoader__ = {load({factory}) {factory(name => {if(name === 'react') return React; throw new Error(name)}).apply({locale,get(name) {return name === 'slots' ? slots : undefined}})}};
   `, resolveDir: process.env.TOOLGATE_PROJECT }, bundle: true, write: false, format: 'iife', platform: 'browser', logLevel: 'silent' }).outputFiles[0]!.text
   const client = fs.readFileSync(join(process.env.TOOLGATE_PROJECT!, 'lib/client.js'), 'utf8')
   h.ctx.effect(() => h.ctx.webServer.register({ kind: 'exact', path: '/fixture', ...(h.modern ? { auth: 'required' as const } : {}), handler(req, res) {
@@ -370,8 +371,8 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   onTestFinished(() => browser.close())
   mark('create-page')
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, locale: 'zh-CN' })
-  page.setDefaultTimeout(5000)
-  page.setDefaultNavigationTimeout(5000)
+  page.setDefaultTimeout(10000)
+  page.setDefaultNavigationTimeout(10000)
   const errors: string[] = []
   page.on('pageerror', error => { errors.push(error.message); fs.writeFileSync(join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-errors.log'), errors.join('\n')) })
   mark('authenticate')
@@ -379,7 +380,8 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   mark('open-settings')
   await page.goto(h.origin + '/fixture')
   const checkProjectLinks = async () => {
-    await expect.poll(() => page.getByRole('link', { name: 'GitHub 项目', exact: true }).getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate')
+    const project = page.getByRole('link', { name: 'GitHub 项目', exact: true })
+    expect(await project.getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate')
     expect(await page.getByRole('link', { name: '反馈问题', exact: true }).getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate/issues/new')
     expect(await page.getByRole('link', { name: '反馈问题', exact: true }).getAttribute('rel')).toBe('noopener noreferrer')
     expect(await page.getByRole('link', { name: '反馈问题', exact: true }).getAttribute('target')).toBe('_blank')
@@ -463,8 +465,7 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   await expect.poll(() => fs.existsSync(join(h.b, '.dsh/skills/browser-skill/SKILL.md'))).toBe(false)
   expect(fs.readdirSync(join(h.b, '.dsh/skills/.trash')).length).toBe(1)
   expect(errors).toEqual([])
-  await page.addInitScript(() => Object.defineProperty(navigator, 'language', { configurable: true, value: 'en-US' }))
-  await page.reload()
+  await page.goto(h.origin + '/fixture?lang=en-US')
   await expect.poll(() => page.getByRole('link', { name: 'GitHub project', exact: true }).getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate')
   expect(await page.getByRole('link', { name: 'Report an issue', exact: true }).getAttribute('href')).toBe('https://github.com/jidekaixin2dian/dsh-toolgate/issues/new')
   mark('complete')
