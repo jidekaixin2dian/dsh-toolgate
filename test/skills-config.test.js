@@ -80,6 +80,23 @@ test('Skill directory links and trash links cannot redirect a write or move outs
 })
 
 
+test('a failed Skill removal commit restores the directory without replacing an intervening creation', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'toolgate-skill-recover-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const input = { name: 'recover', description: 'initial', scope: 'user' }
+  const skill = createSkill(input, { home })
+  const original = fs.readFileSync(skill.path, 'utf8')
+  assert.throws(() => deleteSkill(skill, { home }, () => { throw Error('failed save') }), /failed save/)
+  assert.equal(fs.readFileSync(skill.path, 'utf8'), original)
+  assert.throws(() => deleteSkill(skill, { home }, () => {
+    createSkill({ ...input, description: 'replacement' }, { home })
+    throw Error('failed save')
+  }), /回收站/)
+  assert.match(fs.readFileSync(skill.path, 'utf8'), /replacement/)
+  const trash = path.join(home, 'skills', '.trash')
+  assert.equal(fs.readFileSync(path.join(trash, fs.readdirSync(trash)[0], 'SKILL.md'), 'utf8'), original)
+})
+
 test('a vanished Skill source no longer shadows a different Skill with the same name', async () => {
   const original = { name: 'demo', provider: 'origin', source: 'bundled', description: 'original', content: 'original' }
   let source = original, provider, onChange

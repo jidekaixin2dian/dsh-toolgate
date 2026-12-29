@@ -85,6 +85,34 @@ test('secrets are not returned to the client; omitted edits preserve existing ma
   assert.deepEqual(manager.listServers().rows[0].config.env, {})
 })
 
+test('a stale MCP form cannot overwrite edits, toggle or remove a changed server', t => {
+  const { manager } = fixture(t)
+  const first = manager.addServer({ serverName: 'demo', command: 'node' })
+  const row = { id: 'demo', serverName: 'demo', command: 'new' }
+  const next = manager.editServer(row, first.version)
+  assert.notEqual(next.version, first.version)
+  assert.throws(() => manager.editServer({ ...row, command: 'old' }, first.version), /别处修改/)
+  assert.throws(() => manager.setServerEnabled('demo', false, first.version), /别处修改/)
+  assert.throws(() => manager.removeServer('demo', first.version), /别处修改/)
+  assert.equal(manager.listServers().rows[0].config.command, 'new')
+})
+
+test('masked MCP arguments and private endpoint fields survive unrelated edits', t => {
+  const { manager } = fixture(t)
+  const args = ['--key', 'fixture-private-value', '--auth', 'opaque']
+  const url = 'https://example.test/path/fixture-private-value'
+  manager.addServer({ serverName: 'demo', transport: 'stdio', command: 'node', args })
+  manager.addServer({ serverName: 'http', transport: 'streamable-http', url })
+  const list = publicServers(manager.listServers())
+  assert.equal(JSON.stringify(list).includes('fixture-private-value'), false)
+  assert.deepEqual(list.rows.map(row => row.masked), [['args'], ['url']])
+  for (const row of list.rows) manager.editServer({ ...row.config, id: row.id, toolCallTimeoutMs: 900 })
+  const actual = manager.listServers().rows
+  assert.deepEqual(actual[0].config.args, args)
+  assert.equal(actual[1].config.url, url)
+  assert.equal(actual[1].config.toolCallTimeoutMs, 900)
+})
+
 test('malformed YAML, duplicate ids, dynamic targets and config overrides cannot be silently rewritten', t => {
   for (const source of ['[broken', multi + multi, multi.replace('command: node', 'command: !!js process.execPath'), multi + '- id: demo\n  config: {serverName: demo, command: other}\n']) {
     const { manager, p, g } = fixture(t, source)

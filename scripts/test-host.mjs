@@ -11,7 +11,7 @@ fs.mkdirSync(join(directory, 'scratch-toolgate'), { recursive: true })
 const config = join('scratch-toolgate', home.split(/[\\/]/).at(-1) + '.config.ts')
 fs.copyFileSync('host-tests/vitest.config.ts', join(directory, config))
 const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--config', config, '--reporter=default', '--reporter=json', `--outputFile=${join(results, 'host.json')}`, ...process.argv.slice(2)], {
-  cwd: directory, encoding: 'utf8', env: { ...process.env, TOOLGATE_PROJECT: process.cwd(), DSH_HOME: home, DSH_AGENTS_HOME: join(home, 'agents'), DSH_TELEMETRY_DISABLED: '1', DEEPSEEK_API_KEY: '' },
+  cwd: directory, encoding: 'utf8', env: { ...process.env, TOOLGATE_RESULTS: results, TOOLGATE_PROJECT: process.cwd(), DSH_HOME: home, DSH_AGENTS_HOME: join(home, 'agents'), DSH_TELEMETRY_DISABLED: '1', DEEPSEEK_API_KEY: '' },
 })
 const log = (result.stdout || '') + (result.stderr || '')
 fs.writeFileSync(join(results, 'host.log'), log)

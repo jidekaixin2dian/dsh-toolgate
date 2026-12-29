@@ -7,10 +7,9 @@ import { Readable } from 'node:stream'
 import { loadHostPeers } from './helpers/host-peers.js'
 
 // This file drives the real plugin entry point, which imports the DSH host
-// packages (`@deepseek-ai/schemastery`, `@deepseek-ai/dsh-tools`). They are
-// optional peers of this plugin and are not installed by `npm ci`, so on a
-// bare checkout the whole file reports as skipped instead of failing. Point
-// `node_modules` at a DSH install (or a profile) to run it for real.
+// packages (`@deepseek-ai/schemastery`, `@deepseek-ai/dsh-tools`). Their
+// test versions are pinned as dev dependencies. Production-only installs
+// without a DSH environment can still report the peer-dependent tests as skipped.
 const hostPeers = await loadHostPeers(() => import('../lib/index.js'))
 const available = typeof hostPeers.apply === 'function'
 const skipReason = available
@@ -107,6 +106,33 @@ check('apply() registers one tool, one guard and one route', () => {
   assert.equal(guards.length, 1)
   assert.equal(routes.length, 1)
   assert.ok(events['agent/pre-step'])
+})
+
+check('a competing model edit during a write response cannot become the revision for undo', async () => {
+  const list = skillsSvc.list
+  const entered = Promise.withResolvers(), release = Promise.withResolvers()
+  services.agents = { list: () => [agent] }
+  skillsSvc.list = async () => {
+    skillsSvc.list = list
+    entered.resolve()
+    await release.promise
+    return list()
+  }
+  try {
+    const write = http({ op: 'session-set', args: { sessionId: 'gate-1', disabled: ['ego'] } })
+    await entered.promise
+    await tool.execute({ action: 'session', disabled: ['watch'] }, { agent })
+    release.resolve()
+    const result = await write
+    assert.equal(result.code, 409)
+    assert.equal(result.body.conflict, true)
+    assert.deepEqual(result.body.disabled, ['watch'])
+  } finally {
+    release.resolve()
+    skillsSvc.list = list
+    await tool.execute({ action: 'reset' }, { agent })
+    delete services.agents
+  }
 })
 
 check('status discovers groups from the registered tools', async () => {
