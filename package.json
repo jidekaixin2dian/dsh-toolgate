@@ -1,6 +1,6 @@
 {
   "name": "@jidekaixin2dian/dsh-toolgate",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Manage MCP servers and skills in one place; hide or restore groups of tool definitions to control what enters the next prompt.",
   "icon": "icon.svg",
   "type": "module",
@@ -28,6 +28,8 @@
     "test": "node --test \"test/*.test.js\"",
     "setup:host": "node scripts/setup-host.mjs",
     "test:host": "node scripts/test-host.mjs",
+    "test:web": "node scripts/test-web.mjs",
+    "bench:budget": "node scripts/bench-budget.mjs",
     "pack:check": "node scripts/pack-check.mjs"
   },
   "repository": {
@@ -90,6 +92,12 @@
     }
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-scope": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.5",
+    "@deepseek-ai/schemastery": "3.20.1",
     "@playwright/test": "1.64.1",
     "esbuild": "0.28.2",
     "react": "19.3.1",

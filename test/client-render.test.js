@@ -111,7 +111,8 @@ test('the settings section still renders when the host denies the locale service
 test('the plugin declares the locale service it reads', () => {
   const { exports } = loadPlugin()
   assert.ok(exports.inject.includes('locale'), 'inject must declare locale before reading ctx.locale')
-  assert.ok(exports.inject.includes('timer'))
+  assert.ok(exports.inject.includes('slots'))
+  assert.ok(!exports.inject.includes('timer'), 'DSH 0.4 does not provide a client timer service')
 })
 
 test('the project links follow the active locale when the service is available', () => {

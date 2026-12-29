@@ -4,7 +4,7 @@
 
 Editing local code in DeepSeek Harness (DSH)? Hide GitHub and browser tools for the task. Their hideable definitions stay out of the next prompt. Restore them when you need them, without reconnecting MCP.
 
-[Marketplace](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-toolgate/) · [npm 0.3.0](https://www.npmjs.com/package/@jidekaixin2dian/dsh-toolgate/v/0.3.0) · [Changelog](CHANGELOG.md) · [中文](README.md)
+[Marketplace](https://awesome-dsh-plugin.com/p/jidekaixin2dian/dsh-toolgate/) · [Published package](https://www.npmjs.com/package/@jidekaixin2dian/dsh-toolgate) · [Changelog](CHANGELOG.md) · [中文](README.md)
 
 ## Install
 
@@ -21,11 +21,20 @@ Offline packages are available in [GitHub Releases](https://github.com/jidekaixi
 
 ## Open Settings → ToolGate
 
-**Budget** · Hide tools individually or by group and see the estimated difference for the next prompt. The shortcuts for all MCP tools and the largest group keep your earlier selections.
+### Plan a smaller tool budget
 
-**MCP servers** · Add, edit, enable, disable or remove stdio and streamable-http servers. Routine edits leave unrelated configuration in place and back up the previous file. Secret values are retained by default and never returned to the page.
+1. Pick a loaded session or leave the scope on global defaults.
+2. Choose **按目标精简** and enter a token target for definitions and the Skill catalog. The suggestions only count savings that are still available.
+3. Review the selected groups and keep any tools you need for this task. The preview shows the remaining gap if the target is out of reach. Apply to change the next request.
+4. Use **撤销上次修改** to undo the most recent budget edit. Changing scope, reopening the panel or a competing budget edit clears that undo.
 
-**Skills** · Pick a workspace, then find, create or toggle skills. Eligible local skills move to `.trash`; shared, bundled and virtual sources aren’t deleted here.
+Combine search terms such as `github issue`, sort by cost or remaining savings, or filter for hidden entries. Search covers every tool even when the list is paginated.
+
+### Servers and Skills
+
+**MCP servers** · Add, edit, enable, disable or remove stdio and streamable-http servers. Routine edits leave unrelated configuration in place and back up the previous file. Existing arguments, URLs, environment values and header values stay hidden until you explicitly supply replacements. If another window updates the configuration, cancel the current edit and refresh.
+
+**Skills** · Opens on the session selected in Budget. If a local Skill is missing on Web, select its loaded session in the workspace picker. Project and user Skills with the same name keep separate settings. Eligible local Skills move to `.trash`. Shared, bundled and virtual sources remain in place.
 
 ## Change only this session
 
@@ -44,10 +53,11 @@ Set `allowSessionOverride: false` to turn off session overrides and make the mod
 <details>
 <summary>Groups, presets and token estimates</summary>
 
-- `mcp` matches all MCP servers; `mcp:<server>` matches one. Ungrouped tools stay in Core. Core cannot be hidden as a group, but unprotected tools can be switched off individually.
-- Full, Standard and Lite presets leave the Skill catalog on. ToolGate can suggest groups for matching name prefixes; custom `rules` go in `toolgate.json`.
-- The first 80 tools per group are shown, but counts cover the whole group. Token estimates come from definition and description length, not billing or measured latency. PTC counts direct tools and keeps rules for indirect tools.
-- Some session-scoped tools remain listed but are blocked at dispatch. Hiding tools helps with context budgeting; it is not a permission sandbox.
+- `mcp` covers current and future MCP servers. Clear it before restoring one `mcp:<server>`. Ungrouped tools stay in Core. Core cannot be hidden as a group, but unprotected tools can be switched off individually.
+- Full, Standard and Lite leave the Skill group available and preserve individual tool switches. Subagents, goals, web tools and computer use have separate controls.
+- In the global view, select up to eight unprotected Core tools to make a group. You can also accept suggested prefixes or edit `rules` in `toolgate.json`.
+- The global view uses one reference tool list and the startup workspace catalog. Select a session for its own estimate. Definition and description length approximate the token cost. Billing and latency depend on the model service. PTC only counts direct tools.
+- Tools retained by the host stay out of projected savings. When the host provides dispatch guards, ToolGate still blocks calls to hidden tools. The host controls permissions.
 
 </details>
 

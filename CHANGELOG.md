@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 — 2026-12-29
+
+### 中文
+
+- 修复在 DSH 0.4.0-rc.1 中因等待浏览器计时服务而无法打开设置页的问题。预算、MCP 和 Skills 支持深浅主题和窄屏。
+- 输入目标 token 数，预览会隐藏的组和预计剩余量，调整勾选后一次应用。全局与已载入的会话都能用，支持撤销最近一次预算修改。预算不足时显示差额。
+- 搜索完整工具列表，按占用或还能节省的数量排序。新增子智能体、目标管理、网页检索和电脑操作分组，可从核心工具中另选工具建组。
+- 无变化时只传状态摘要，切到其他页或后台时暂停预算轮询。按会话核对仍然可见的定义，已单独隐藏的工具只算一次。列出 Skill 时按目录比对来源。
+- 旧窗口提交预算或 MCP 配置时检查版本。保留未勾选替换的敏感参数，回收 Skill 时若保存失败则尝试恢复原目录。
+- Skills 页跟随所选会话，支持新版 Web 预设加载的本地 Skill。用户和项目中的同名 Skill 可以分别停用。统一隐藏 MCP 时，单个服务器不会意外解除整条规则。
+
+### English
+
+- Restore the settings entry on DSH 0.4.0-rc.1 by removing the dependency on a browser timer service. All three panels adapt to compact layouts and the host theme.
+- Preview a token target, adjust the selected groups, apply once and undo the last budget edit. Global and session budgets both show any remaining gap.
+- Search beyond the first 80 tools, sort by cost or additional savings and create custom groups from Core. New groups cover subagents, goals, web tools and computer use.
+- Skip unchanged report payloads, pause polling in the background and compare visible definitions per agent. List Skills from summaries without opening every document.
+- Check stale budget and MCP edits, preserve masked parameters by default and attempt to undo a Skill move when persistence fails.
+- Show Skills for the selected session, including filesystem Skills from Web presets. Keep same-name user and project Skills independent. Restoring individual servers can no longer clear a wildcard MCP rule.
+
 ## 0.3.0 — 2026-12-10
 
 ### 中文

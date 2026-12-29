@@ -29,7 +29,17 @@ function skill(root: string, name: string, body = 'synthetic') {
   return join(dir, 'SKILL.md')
 }
 
-async function harness(options: { connection?: boolean; pluginConfig?: Record<string, unknown>; prepare?: (home: string, a: string, b: string) => void } = {}) {
+type HarnessOptions = { connection?: boolean; pluginConfig?: Record<string, unknown>; prepare?: (home: string, a: string, b: string) => void }
+
+async function harness(options: HarnessOptions = {}) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = await startHarness(options)
+    if (result) return result
+  }
+  throw new Error('Could not obtain a loopback port accepted by Fetch')
+}
+
+async function startHarness(options: HarnessOptions) {
   if (!process.env.DSH_HOME?.includes('test-home-')) throw new Error('isolated home required')
   const home = fs.mkdtempSync(join(process.env.DSH_HOME, 'case-'))
   const a = join(home, 'workspace-a'), b = join(home, 'workspace-b'), profile = join(home, 'profiles', 'selected')
@@ -74,7 +84,16 @@ async function harness(options: { connection?: boolean; pluginConfig?: Record<st
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/', ...(modern ? { auth: 'anonymous' as const } : {}), handler(req, res) {
       if (modern || ctx.connection.authorizeIndex(req, res)) { res.writeHead(200); res.end('synthetic') }
     } }))
-    const login = await fetch(loginUrl(origin), { redirect: 'manual' })
+    // An OS-assigned port can be on Fetch's restricted port list. Give up
+    // that listener and let the OS select another port before testing auth.
+    let login: Response
+    try {
+      login = await fetch(loginUrl(origin), { redirect: 'manual' })
+    } catch (error) {
+      if (!(error instanceof Error) || !(error.cause instanceof Error) || error.cause.message !== 'bad port') throw error
+      await ctx.fiber.dispose()
+      return
+    }
     expect(login.status).toBe(303)
     cookie = login.headers.get('set-cookie')!.split(';')[0]!
   }
@@ -221,6 +240,46 @@ it('session budget edits are shared with the model tool and leave other sessions
   expect(h.ctx.tools.get('mcp__test__late', b)).toBeUndefined()
 })
 
+it('unchanged reports are compact but late registrations and exact edits invalidate them', async () => {
+  const h = await harness()
+  await h.create('cached')
+  const first = (await h.post('status')).value
+  expect(first.reportId).toBeTruthy()
+  const second = (await h.post('status', { knownReport: first.reportId })).value
+  expect(second.unchanged).toBe(true)
+  expect(second.groups).toBeUndefined()
+  const edited = await h.post('tools-set', { tools: ['mcp__test__ping'], expectedRevision: first.revision })
+  expect(edited.status).toBe(200)
+  expect(edited.value.reportId).not.toBe(first.reportId)
+  expect(edited.value.groups.find((g: any) => g.id === 'mcp:test').availableTokens).toBe(0)
+  h.ctx.tools.register(defineTool({ name: 'mcp__test__changed', description: 'late', parameters: {},
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] }, execute: () => 'late' }))
+  const updated = (await h.post('status', { knownReport: edited.value.reportId })).value
+  expect(updated.groups.find((g: any) => g.id === 'mcp:test').availableTokens).toBeGreaterThan(0)
+})
+
+it('stale global changes and session resets cannot overwrite other windows or the model', async () => {
+  const h = await harness()
+  const a = await h.create('revision')
+  const global = (await h.post('status')).value
+  await h.post('preset', { preset: 'standard', expectedRevision: global.revision })
+  for (const op of ['set', 'tools-set', 'rules-set', 'preset']) {
+    const stale = await h.post(op, { expectedRevision: global.revision })
+    expect(stale.status).toBe(409)
+    expect(stale.value).toMatchObject({ ok: false, conflict: true, preset: 'standard' })
+  }
+  expect((await h.post('set', { sessionId: 'revision', disabled: [] })).status).toBe(400)
+  expect((await h.post('set')).status).toBe(400)
+  expect((await h.post('tools-set')).status).toBe(400)
+  expect((await h.post('rules-set')).status).toBe(400)
+  const session = (await h.post('status', { sessionId: 'revision' })).value
+  await h.execute(a, { action: 'session', disabled: session.disabled })
+  const reset = await h.post('session-reset', { sessionId: 'revision', expectedRevision: session.revision })
+  expect(reset.status).toBe(409)
+  expect(reset.value.overridden).toBe(true)
+  expect((await h.post('session-reset', { sessionId: 'revision', expectedRevision: reset.value.revision })).value.overridden).toBe(false)
+})
+
 it('management writes append audit lines without secret values', async () => {
   const h = await harness()
   await h.post('mcp-add', { row: { serverName: 'audited', command: 'node', env: { TOKEN: 'synthetic-secret' } } })
@@ -293,6 +352,30 @@ it('Skill list, creation, identity-checked deletion and toggles use the selected
   expect(fs.existsSync(join(h.home, 'skills', 'user-skill', 'SKILL.md'))).toBe(true)
 })
 
+it('user and project Skills of the same name can be disabled independently across reloads', async () => {
+  const h = await harness({ prepare(home, a, b) {
+    skill(join(home, 'skills'), 'dual', 'user')
+    skill(join(b, '.dsh', 'skills'), 'dual', 'project')
+  } })
+  const a = await h.create('a', h.a), b = await h.create('b', h.b)
+  const row = async (sessionId: string) => (await h.post('skills-list', { sessionId })).value.skills.find((s: any) => s.name === 'dual')
+  const user = await row('a')
+  expect(user.source).toBe('user-dsh')
+  expect((await h.post('skill-toggle', { ...user, sessionId: 'a', enabled: false })).status).toBe(200)
+  expect((await h.ctx.skills.get('dual', { cwd: h.a, scope: a }))!.invocation.modelInvocable).toBe(false)
+  expect((await h.ctx.skills.get('dual', { cwd: h.b, scope: b }))!.invocation.modelInvocable).toBe(true)
+  const project = await row('b')
+  expect(project).toMatchObject({ source: 'project-dsh', disabled: false, path: join(h.b, '.dsh', 'skills', 'dual', 'SKILL.md') })
+  expect((await h.post('skill-toggle', { ...project, sessionId: 'b', enabled: false })).status).toBe(200)
+  await h.fiber.dispose()
+  await h.reload()
+  expect(await row('b')).toMatchObject({ path: project.path, disabled: true })
+  expect(await row('a')).toMatchObject({ path: user.path, disabled: true })
+  expect((await h.post('skill-toggle', { ...project, sessionId: 'b', enabled: true })).status).toBe(200)
+  expect((await h.ctx.skills.get('dual', { cwd: h.b, scope: b }))!.invocation.modelInvocable).toBe(true)
+  expect((await h.ctx.skills.get('dual', { cwd: h.a, scope: a }))!.invocation.modelInvocable).toBe(false)
+})
+
 it('disabled Skill identities survive reload without affecting a same-name scoped provider', async () => {
   const h = await harness({ prepare(home) { skill(join(home, 'skills'), 'user-demo') } })
   const agent = await h.create('skill-owner')
@@ -343,11 +426,12 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   const stages: Array<{ stage: string; elapsedMs: number }> = []
   const mark = (stage: string) => {
     stages.push({ stage, elapsedMs: Math.round(performance.now() - started) })
-    fs.writeFileSync(join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-timings.json'), JSON.stringify(stages, null, 2))
+    fs.writeFileSync(join(process.env.TOOLGATE_RESULTS!, 'ui-timings.json'), JSON.stringify(stages, null, 2))
   }
   mark('prepare-host')
   const h = await harness({ prepare(home) { skill(join(home, 'shared-agents', 'skills'), 'shared-demo') } })
-  for (const name of ['ego_click', 'job_list', 'job_output', 'job_kill']) {
+  for (const name of ['ego_click', 'job_list', 'job_output', 'job_kill',
+    ...Array.from({ length: 105 }, (_, i) => 'mcp__library__lookup_' + i)]) {
     h.ctx.tools.register(defineTool({ name, description: 'synthetic ' + name, parameters: {},
       output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] }, execute: () => 'ok' }))
   }
@@ -374,7 +458,10 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   page.setDefaultTimeout(10000)
   page.setDefaultNavigationTimeout(10000)
   const errors: string[] = []
-  page.on('pageerror', error => { errors.push(error.message); fs.writeFileSync(join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-errors.log'), errors.join('\n')) })
+  page.on('console', msg => {
+    if (msg.type() === 'error' && /same key|unique "key"|update depth/i.test(msg.text())) errors.push('React list or update error')
+  })
+  page.on('pageerror', error => { errors.push(error.message); fs.writeFileSync(join(process.env.TOOLGATE_RESULTS!, 'ui-errors.log'), errors.join('\n')) })
   mark('authenticate')
   await page.goto(h.loginUrl())
   mark('open-settings')
@@ -393,6 +480,37 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   expect(JSON.parse(fs.readFileSync(join(h.home, 'toolgate.json'), 'utf8')).disabled).not.toContain('skills')
   await page.getByRole('button', { name: '完整预设', exact: true }).click()
   await expect.poll(() => JSON.parse(fs.readFileSync(join(h.home, 'toolgate.json'), 'utf8')).preset).toBe('full')
+  mark('large-group-search-plan-and-undo')
+  const query = page.getByRole('searchbox', { name: '搜索分组、服务器或工具名' })
+  await query.fill('104 library')
+  const lastTool = page.locator('.cb-tool-row').filter({ hasText: 'mcp__library__lookup_104' })
+  await lastTool.getByRole('button', { name: '隐藏工具' }).click()
+  await page.getByRole('button', { name: '撤销上次修改' }).click()
+  await lastTool.getByRole('button', { name: '隐藏工具' }).waitFor()
+  expect((await h.post('status')).value.preset).toBe('full')
+  await query.fill('')
+  await page.getByRole('button', { name: '按目标精简' }).click()
+  await page.getByLabel('目标上限').fill('0')
+  await page.getByText(/仍超出目标/).waitFor()
+  expect((await h.post('status')).value.disabled).toEqual([])
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+  await page.getByRole('button', { name: /^应用 \d+ 组/ }).click()
+  await page.getByRole('button', { name: '撤销上次修改' }).waitFor()
+  expect((await h.post('status')).value.disabled).toContain('mcp:library')
+  await page.getByRole('button', { name: '撤销上次修改' }).click()
+  await page.getByRole('button', { name: '按目标精简' }).waitFor()
+  expect(await page.getByRole('region', { name: '精简方案' }).count()).toBe(0)
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await page.getByText('自定义分组', { exact: true }).click()
+  await page.getByRole('button', { name: '新建分组' }).click()
+  await page.getByLabel('分组 ID').fill('local')
+  await page.getByLabel('显示名称').fill('我的工具')
+  await page.getByRole('checkbox', { name: /job_list/ }).check()
+  await page.getByRole('button', { name: '保存分组（1）' }).click()
+  await page.locator('.cb-row').filter({ hasText: '我的工具' }).waitFor()
+  expect((await h.post('status')).value.customRules).toHaveLength(1)
+  await page.getByRole('button', { name: '撤销上次修改' }).click()
   await page.getByRole('button', { name: '建为分组', exact: true }).click()
   await expect.poll(() => JSON.parse(fs.readFileSync(join(h.home, 'toolgate.json'), 'utf8')).rules.some((r: any) => r.id === 'job')).toBe(true)
   await page.locator('.cb-row').filter({ hasText: 'Ego 浏览器' }).getByRole('button', { name: '工具', exact: true }).click()
@@ -404,15 +522,21 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   const budget = page.getByLabel('预算范围', { exact: true })
   await budget.selectOption('a')
   await expect.poll(() => page.getByText('此会话沿用全局分组', { exact: false }).count()).toBe(1)
+  await page.getByRole('button', { name: '按目标精简' }).click()
+  await page.getByRole('button', { name: /^应用 \d+ 组/ }).click()
+  await page.getByRole('button', { name: '撤销上次修改' }).click()
+  await expect.poll(() => page.getByText('此会话沿用全局分组', { exact: false }).count()).toBe(1)
+  expect((await h.post('status', { sessionId: 'a' })).value.overridden).toBe(false)
   await page.getByRole('button', { name: '关闭全部 MCP', exact: true }).click()
   const resetBudget = page.getByRole('button', { name: '恢复全局默认', exact: true })
   await resetBudget.waitFor()
   expect((await h.post('status', { sessionId: 'a' })).value.disabled).toContain('mcp')
   expect((await h.post('status', { sessionId: 'b' })).value.disabled).not.toContain('mcp')
-  await page.screenshot({ path: join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-session-budget.png'), fullPage: true })
+  expect(await page.getByRole('button', { name: '统一隐藏', exact: true }).first().isDisabled()).toBe(true)
+  await page.screenshot({ path: join(process.env.TOOLGATE_RESULTS!, 'ui-session-budget.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
-  await page.screenshot({ path: join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-session-budget-narrow.png'), fullPage: true })
+  await page.screenshot({ path: join(process.env.TOOLGATE_RESULTS!, 'ui-session-budget-narrow.png'), fullPage: true })
   await page.setViewportSize({ width: 1100, height: 900 })
   await resetBudget.click()
   await expect.poll(() => page.getByText('此会话沿用全局分组', { exact: false }).count()).toBe(1)
@@ -420,16 +544,26 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   await page.getByRole('button', { name: 'MCP 服务器', exact: true }).click()
   await checkProjectLinks()
   await page.getByRole('button', { name: '新增服务器', exact: true }).click()
-  await page.getByLabel('serverName *', { exact: true }).fill('browser-demo')
-  await page.getByLabel('command', { exact: true }).fill('node')
-  await page.getByLabel(/^args/).fill('https://example.test/mcp\nC:\\tools\\demo.js')
-  await page.getByLabel(/^env/).fill('TOKEN=synthetic-browser-secret')
+  await page.getByLabel('服务器名称', { exact: true }).fill('browser-demo')
+  await page.getByLabel('启动命令', { exact: true }).fill('node')
+  await page.getByLabel(/^启动参数/).fill('https://example.test/mcp\nC:\\tools\\demo.js')
+  await page.getByLabel(/^环境变量/).fill('TOKEN=synthetic-browser-secret')
   await page.getByRole('button', { name: '保存', exact: true }).click()
   await expect.poll(() => page.getByRole('button', { name: '编辑', exact: true }).count()).toBe(1)
   mark('edit-mcp-and-check-secret-retention')
   await page.getByRole('button', { name: '编辑', exact: true }).click()
-  expect(await page.getByLabel(/^env/).isDisabled()).toBe(true)
-  await page.getByLabel('command', { exact: true }).fill('node-custom')
+  expect(await page.getByLabel(/^环境变量/).count()).toBe(0)
+  expect(await page.getByLabel(/^启动参数/).count()).toBe(0)
+  const replaceArgs = page.getByRole('checkbox', { name: /替换启动参数/ })
+  await replaceArgs.check()
+  expect(await page.getByLabel(/^启动参数/).inputValue()).toBe('')
+  await page.getByLabel(/^启动参数/).fill('do-not-save')
+  await replaceArgs.uncheck()
+  const replaceEnv = page.getByRole('checkbox', { name: /替换环境变量/ })
+  await replaceEnv.check()
+  expect(await page.getByLabel(/^环境变量/).inputValue()).toBe('')
+  await replaceEnv.uncheck()
+  await page.getByLabel('启动命令', { exact: true }).fill('node-custom')
   await page.getByRole('button', { name: '保存', exact: true }).click()
   await expect.poll(() => parse(fs.readFileSync(join(h.profile, 'cordis.patch.yml'), 'utf8'))[0].insert[0].config.command).toBe('node-custom')
   const saved = parse(fs.readFileSync(join(h.profile, 'cordis.patch.yml'), 'utf8'))[0].insert[0].config
@@ -440,25 +574,26 @@ it.skipIf(process.env.TOOLGATE_BROWSER !== '1')('real browser settings preserve 
   await page.getByRole('button', { name: 'Skills', exact: true }).click()
   await checkProjectLinks()
   await page.getByLabel('Skill 工作区').selectOption('b')
+  await page.getByText('工作区与用户目录', { exact: true }).click()
   await expect.poll(() => page.locator('body').innerText()).toContain(h.b)
   const readOnly = page.locator('.cb-row').filter({ hasText: 'shared-demo' })
   expect(await readOnly.getByRole('button', { name: '删除', exact: true }).isDisabled()).toBe(true)
   await page.getByRole('button', { name: '新建 Skill', exact: true }).click()
   mark('create-skill')
-  await page.getByLabel('name（kebab-case）').fill('browser-skill')
-  await page.getByLabel(/^scope/).selectOption('project')
-  await page.getByLabel('description', { exact: true }).fill('browser regression')
-  await page.getByLabel('body', { exact: true }).fill('synthetic instructions')
+  await page.getByLabel('名称（小写字母、数字、短横线）').fill('browser-skill')
+  await page.getByLabel(/^保存位置/).selectOption('project')
+  await page.getByLabel('用途说明', { exact: true }).fill('browser regression')
+  await page.getByLabel('指令正文', { exact: true }).fill('synthetic instructions')
   await page.getByRole('button', { name: '创建', exact: true }).click()
   await expect.poll(() => fs.existsSync(join(h.b, '.dsh/skills/browser-skill/SKILL.md'))).toBe(true)
   await expect.poll(() => page.locator('.cb-row').filter({ hasText: 'browser-skill' }).count()).toBe(1)
-  await expect.poll(() => page.getByLabel('name（kebab-case）').count()).toBe(0)
+  await expect.poll(() => page.getByLabel('名称（小写字母、数字、短横线）').count()).toBe(0)
   expect(fs.existsSync(join(h.a, '.dsh/skills/browser-skill/SKILL.md'))).toBe(false)
   mark('capture-desktop-and-mobile')
-  await page.screenshot({ path: join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-desktop.png'), fullPage: true })
+  await page.screenshot({ path: join(process.env.TOOLGATE_RESULTS!, 'ui-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
-  await page.screenshot({ path: join(process.env.TOOLGATE_PROJECT!, 'work/results/ui-mobile.png'), fullPage: true })
+  await page.screenshot({ path: join(process.env.TOOLGATE_RESULTS!, 'ui-mobile.png'), fullPage: true })
   page.on('dialog', dialog => dialog.accept())
   mark('delete-skill')
   await page.locator('.cb-row').filter({ hasText: 'browser-skill' }).getByRole('button', { name: '删除', exact: true }).click()
